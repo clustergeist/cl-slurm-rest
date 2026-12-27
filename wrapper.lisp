@@ -8,12 +8,13 @@
            #:operation-summary #:operation-required #:operation-defaults
            #:operation-choices #:operation-external-arguments
            #:decode-arguments #:environment-session #:operation-json #:operation-help #:interface-error
-           #:settings #:load-settings #:settings-mode #:settings-profile #:settings-output
+           #:settings #:load-settings #:settings-auth-mode #:settings-mode #:settings-profile #:settings-output
            #:settings-max-bytes #:settings-profile-names #:profile-session #:profile-arguments
            #:invoke-profile
            #:outcome #:outcome-item #:outcome-value #:outcome-error
            #:json-value #:partial-result-p #:failed-result-p
            #:render-result #:sexp-field #:write-sexp #:output-error #:execution-status
+           #:broker-auth-unimplemented
            #:wrapper-error #:invalid-argument #:unsupported-operation #:invalid-data))
 (in-package #:slurm-wrapper)
 
@@ -22,6 +23,8 @@
   (:report (lambda (condition stream)
              (write-string (wrapper-error-detail condition) stream))))
 (define-condition invalid-argument (wrapper-error) ())
+(define-condition broker-auth-unimplemented (wrapper-error) ()
+  (:default-initargs :detail "Broker authentication is not implemented. No native session was opened."))
 (define-condition unsupported-operation (wrapper-error) ())
 (define-condition invalid-data (wrapper-error) ())
 

@@ -1,10 +1,9 @@
 #+title: cl-slurm-rest
 
-~cl-slurm-rest~ is a Common Lisp client for the Slurm workload manager using it's REST API. Use it to inspect a cluster, submit and manage jobs, and query accounting data over HTTP.
+~cl-slurm-rest~ is a Common Lisp client for the [[https://github.com/SchedMD/slurm][Slurm]] workload manager's REST API. Use it to inspect a cluster, submit and manage jobs, and query accounting data over HTTP.
 
-- *Command line:* Install the standalone client below to run queries from a shell or script.
 - *Common Lisp:* Use the wrapper for tasks such as listing jobs, or call individual REST endpoints through the generated client.
-- *Autolith:* Skip the standalone setup and follow “Autolith Lode” to install from GitHub or a local checkout.
+- *Autolith:* Skip to “Autolith Lode” to install from GitHub or a local checkout.
 
 * A note on Slurm REST API version support
 
@@ -12,7 +11,7 @@ We target Slurm REST API ~v0.0.44~ because that’s the version [[https://github
 
 The client’s endpoints and data models are generated from the [[file:openapi.json][OpenAPI specification]] for ~v0.0.44~. Other API versions may require regenerating the client and updating the wrapper. If you do so, please open a pull request! We intend to support v0.0.44 and above.
 
-* Install the standalone client
+* Install the Common Lisp library
 
 Install Git, SBCL and [[https://github.com/fukamachi/qlot][Qlot]]. For a gateway that uses client certificates, also install curl with PEM certificate support. If you already have a checkout, start with ~qlot install~ in its root directory.
 
@@ -20,17 +19,11 @@ Install Git, SBCL and [[https://github.com/fukamachi/qlot][Qlot]]. For a gateway
 git clone https://github.com/v7x/cl-slurm-rest.git
 cd cl-slurm-rest
 qlot install
-sh ./slurm --help
-sh ./slurm operations list --class read
 #+end_src
-
-The last two commands work offline. Expect a usage summary and a list of read operations with their argument names. Run the shell examples below from the checkout root.
 
 Qlot installs the dependencies from [[file:qlfile][qlfile]] and [[file:qlfile.lock][qlfile.lock]] into ~.qlot/~. Outside Autolith you may see a warning about resolving dependencies for ~slurm.asd~. That file is for the Autolith extension. Check that ~qlot install~ finishes successfully.
 
-* Command line
-
-** Connect to a cluster
+** Optional environment profile
 
 Ask your cluster operator for the base URL and authentication method. Include any gateway prefix in the URL, but omit the Slurm route and API version. For a gateway that uses mutual TLS (mTLS), set the following variables with your site's URL and PEM file paths:
 
@@ -46,25 +39,7 @@ export SLURM_KEY_FILE=/path/to/client.key
 - For either HTTPS connection, set ~SLURM_CA_FILE~ if you need a custom CA bundle.
 - Use ~SLURM_AUTH=none~ only for an endpoint that requires no client credentials.
 
-** Run a query
-
-List nodes as a Markdown report or fetch a job as JSON. Replace the example job ID with one from your cluster. Use ~combined~ to query both the controller and the accounting database.
-
-#+begin_src sh
-sh ./slurm --human-readable nodes list
-sh ./slurm --raw jobs get --args '{"ids":["1234_2"],"source":"combined"}'
-#+end_src
-
-Use ~sh ./slurm DOMAIN OPERATION~. For operations with arguments, pass one JSON object after ~--args~. Find the accepted keys with ~sh ./slurm operations list~.
-
-By default you get one complete Lisp S-expression on stdout. Put output options before the domain:
-
-- ~--raw~ for JSON. When request observations are available, the output has the form ~{"result": ..., "observations": [...]}~.
-- ~--human-readable~ for Markdown. Set ~--max-bytes~ to limit the report size (default 4096, minimum 512). This limits the display, not the data fetched.
-
-Diagnostics go to stderr. Exit codes are ~0~ for success, ~1~ for failure, ~2~ for invalid usage or configuration and ~3~ for partial failure. A successful health query can report a service as down. Check the returned states as well as the exit code.
-
-For administrative operations, put ~--allow-admin~ before the domain to confirm your intent. You still need server permissions and an explicit target for destructive operations. Ordinary job cancellation resolves the selection before making changes and accepts at most 20 jobs.
+Use this profile with ~(slurm-wrapper:environment-session)~ after loading the wrapper, or start Autolith in the same environment.
 
 * Common Lisp
 
@@ -74,6 +49,8 @@ Start a REPL with ~qlot exec sbcl~ and load the wrapper. This also loads the gen
 (ql:quickload "cl-slurm-rest/wrapper")
 (slurm-wrapper:operations :class :read)
 #+end_src
+
+Expect a list of read operation descriptors. You can inspect these without a connection.
 
 To use only the generated client with dependencies already available to ASDF, load [[file:cl-slurm-rest.asd][cl-slurm-rest.asd]] directly:
 
@@ -166,7 +143,7 @@ Inspect a single operation with ~find-operation~ or list them with ~operations~.
 
 ** Operation arguments
 
-The examples below use the JSON syntax for the CLI and Autolith tools. In Lisp, build request objects with ~slurm:json-object~ and string keys. Use ~slurm:json-true~ and ~slurm:json-false~ for JSON booleans.
+The examples below use the JSON syntax for Autolith tools. In Lisp, build request objects with ~slurm:json-object~ and string keys. Use ~slurm:json-true~ and ~slurm:json-false~ for JSON booleans.
 
 For ~jobs.submit~ and ~jobs.allocate~, specify ~nodes~ as a count or range string (e.g. ~"1"~ or ~"1-15:4"~) and ~required_nodes~ as an array of host names or expressions. For example, to request one specific node, use ~{"job":{"nodes":"1","required_nodes":["n01"]}}~. Apply the same fields to each job in ~components~ for heterogeneous requests. See [[file:wrapper-jobs.lisp][*job-submit-fields*]] for the supported options. Supply ~script~ only for submission.
 
@@ -207,7 +184,7 @@ Here is how a report groups 10,000 nodes when only one is drained:
 - `IDLE` (9999): `gpu[0000-0036,0038-9999]` · cpus: 64
 #+end_example
 
-If a group exceeds the byte limit, the report may show a sample ID and the number omitted. For a narrower query, try ~sh ./slurm --human-readable nodes list --args '{"partition":"gpu"}'~. For a completed write, render the saved snapshot with a larger budget instead of repeating the write.
+If a group exceeds the byte limit, the report may show a sample ID and the number omitted. For a narrower query, pass ~:partition "gpu"~ to ~slurm-wrapper:nodes-list~. For a completed write, render the saved snapshot with a larger budget instead of repeating the write.
 
 *** Native mode
 
@@ -224,7 +201,7 @@ The second value is a vector of successful request observations with Unix-second
 
 * Autolith Lode
 
-Install the ~slurm~ Lode to query and manage Slurm from Autolith conversations. It provides 15 tools with the same operations and JSON arguments as the CLI.
+Install the ~slurm~ Lode to query and manage Slurm from Autolith conversations. Use its 15 tools to call wrapper operations with JSON arguments.
 
 Use Autolith 0.79.0 or later (see [[file:slurm.asd][slurm.asd]]). Add one of the following declarations to your global ~init.lisp~, replacing any existing ~slurm~ declaration. On Linux, look in ~$XDG_CONFIG_HOME/autolith/~ or, if unset, ~$HOME/.config/autolith/~.
 
@@ -257,10 +234,13 @@ Restart Autolith and enter ~(slurm-status)~ to inspect the available profiles wi
 
 If your site uses an mTLS gateway and you don't have a client certificate yet, start with “Enroll a new gateway client” below.
 
-If you already set the CLI environment variables before starting Autolith, use the ~environment~ profile without a settings file. To name connections or switch between clusters, create ~slurm.sexp~ beside ~init.lisp~. Put one property list in it. In this example, ~east~ is the default connection:
+For the ~environment~ profile, set the variables in “Optional environment profile” before starting Autolith. For named connections, create ~slurm.sexp~ beside your global ~init.lisp~. Replace the example URLs and file paths with your own.
+
+Choose authentication for all conversations with top-level ~:auth~. If you omit it or the file, you get ~:native~. In native mode, select the connection method inside each profile with ~:auth~. Use top-level ~:mode~ for work intent, independently of authentication. For example:
 
 #+begin_src lisp
-(:mode :read :profile :east :output :human-readable :max-bytes 4096
+(:auth (:mode :native)
+ :mode :read :profile :east :output :human-readable :max-bytes 4096
  :profiles
  ((:east :base-url "https://east.example"
          :auth :gateway-mtls :ping-format :gateway-compact
@@ -275,7 +255,17 @@ Supply ~:profile~ and ~:profiles~ together. Give each connection a unique keywor
 - Select ~:auth :none~ explicitly for an endpoint that needs no client credentials. Keep tokens and private key contents out of settings and tool calls.
 - Set positive ~:connect-timeout~ and ~:read-timeout~ values in seconds (defaults 10 and 30). Use ~:ping-format :gateway-compact~ for a top-level ~responding~ field or ~:native~ (default) for native Slurm replies. This applies to ~system.ping~, ~health~, ~version~ and ~capabilities~ when you omit ~format~.
 
-After editing the file, enter ~(slurm-reload)~ and check ~(slurm-status)~. To verify live access, ask Autolith to ping the Slurm controller.
+After editing the file, enter ~(slurm-reload)~ and check the auth mode and profile with ~(slurm-status)~. On validation failure, the previous settings still apply. To verify native access, ask Autolith to ping the Slurm controller.
+
+*** Broker mode
+
+Broker authentication is not implemented. You can inspect status and operation help offline. To select broker mode, use ~(:auth (:mode :broker))~ alone or list profile names without native connection options:
+
+#+begin_src lisp
+(:auth (:mode :broker) :profile :east :profiles ((:east) (:west)))
+#+end_src
+
+In Lisp, inspect the mode with ~slurm-wrapper:settings-auth-mode~ on the result of ~slurm-wrapper:load-settings~. In broker mode, attempts to open a session through ~profile-session~ or ~invoke-profile~ signal ~slurm-wrapper:broker-auth-unimplemented~ before reading native credentials or sending a request. This setting applies to configured profiles, not to explicit sessions you create with ~make-session~ and pass to ~invoke~.
 
 ** Enroll a new gateway client
 
@@ -366,7 +356,7 @@ Restart Autolith and check the selected profile with ~(slurm-status)~. This is a
 
 Use ~(slurm-profile :reset)~ or ~(slurm-mode :reset)~ to return to the configured default. Overrides apply to the current conversation until reset, Lode deactivation or restart. If you remove the selected profile, choose another before making a request.
 
-Mode describes intent. Choose ~:read~ (default) for inspection, ~:write~ for routine changes and ~:admin~ for administration. All operation classes are available in every mode. Check consent separately. Access depends on the authenticated user's gateway and Slurm permissions. The ~--allow-admin~ confirmation is CLI-only.
+Mode describes intent. Choose ~:read~ (default) for inspection, ~:write~ for routine changes and ~:admin~ for administration. All operation classes are available in every intent mode. Check consent separately. Access depends on the authenticated user's gateway and Slurm permissions.
 
 A child conversation inherits the parent's profile and mode on its first request unless you set overrides. Later changes apply independently. To inspect or override these settings from Lisp, supply the conversation IDs:
 
@@ -423,7 +413,6 @@ From the checkout root, start ~qlot exec sbcl~. Run these offline tests:
 (asdf:test-system "cl-slurm-rest")
 (asdf:test-system "cl-slurm-rest/workflows")
 (asdf:test-system "cl-slurm-rest/wrapper")
-(asdf:test-system "cl-slurm-rest/wrapper/cli")
 #+end_src
 
 To regenerate the client from ~openapi.json~, run the following separately. This overwrites ~api.lisp~.
@@ -437,7 +426,7 @@ To regenerate the client from ~openapi.json~, run the following separately. This
     (write-string source out)))
 #+end_src
 
-The client tests compare the generated definitions with the checked-in API and exercise all routes. The session tests cover authentication profiles and use OpenSSL 3.5+, curl, and threaded SBCL for a TLS 1.3 loopback fixture with disposable certificates. The wrapper and CLI tests use injected transports; they do not contact a cluster.
+The client tests compare the generated definitions with the checked-in API and exercise all routes. The session tests cover authentication profiles and use OpenSSL 3.5+, curl, and threaded SBCL for a TLS 1.3 loopback fixture with disposable certificates. The wrapper tests use injected transports and require no cluster.
 
 For the Lode integration suite, use a disposable Autolith session with the Lode active. Register the test ASD and run the suite in that Lisp image:
 

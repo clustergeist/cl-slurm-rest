@@ -44,12 +44,6 @@
                (:file "wrapper-interface") (:file "wrapper-profiles"))
   :in-order-to ((asdf:test-op (asdf:test-op "cl-slurm-rest/wrapper/tests"))))
 
-(asdf:defsystem "cl-slurm-rest/wrapper/cli"
-  :description "Command-line interface for the Slurm wrapper"
-  :depends-on ("cl-slurm-rest/wrapper")
-  :components ((:file "wrapper-cli"))
-  :in-order-to ((asdf:test-op (asdf:test-op "cl-slurm-rest/wrapper/cli/tests"))))
-
 (asdf:defsystem "cl-slurm-rest/wrapper/tests"
   :depends-on ("cl-slurm-rest/wrapper")
   :components ((:file "wrapper-tests") (:file "wrapper-jobs-tests")
@@ -62,10 +56,3 @@
              (uiop:symbol-call :slurm-wrapper :run-wrapper-tests)
              (uiop:symbol-call :slurm-wrapper :run-interface-tests)
              (uiop:symbol-call :slurm-wrapper :run-profile-tests)))
-
-(asdf:defsystem "cl-slurm-rest/wrapper/cli/tests"
-  :depends-on ("cl-slurm-rest/wrapper/cli")
-  :components ((:file "wrapper-cli-tests"))
-  :perform (asdf:test-op (op system)
-             (declare (ignore op system))
-             (uiop:symbol-call :slurm-wrapper/cli/tests :run-tests)))

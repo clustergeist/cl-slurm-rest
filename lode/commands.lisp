@@ -58,12 +58,15 @@ one-time snapshot of the parent's intent, respecting prior child overrides."
 
 (defun intent-line (intent config)
   (destructuring-bind (&key mode profile) intent
-    (format nil "Slurm: profile=~(~A~)~:[ (unavailable, reselect)~;~] mode=~(~A~) (~A)"
+    (format nil "Slurm: auth=~(~A~) profile=~(~A~)~:[ (unavailable, reselect)~;~] mode=~(~A~) (~A)"
+            (slurm-wrapper:settings-auth-mode config)
             profile (member profile (slurm-wrapper:settings-profile-names config)) mode
             (ecase mode (:read "inspection") (:write "routine changes") (:admin "administration")))))
 
 (defun slurm-context (request)
-  (let* ((conversation (autolith:request-context-conversation request))
+  ;; Use one snapshot for intent resolution and display across a concurrent reload.
+  (let* ((*settings* (settings))
+         (conversation (autolith:request-context-conversation request))
          (intent (conversation-settings
                   (autolith::conversation-identifier conversation)
                   :parent-id (autolith::conversation-parent-identifier conversation)
@@ -72,26 +75,26 @@ one-time snapshot of the parent's intent, respecting prior child overrides."
                 :test #'equal :key (lambda (ns) (autolith::json-get ns "name")))
       (autolith:make-context-contribution
        :identifier "slurm" :lifetime :next-request
-       :instruction (intent-line intent (settings))))))
+       :instruction (intent-line intent *settings*)))))
 
 (defun command-handler (key application &optional (value nil supplied-p))
   (when (eq key :reload) (reload-settings))
   (let* ((id (autolith::conversation-identifier (autolith::application-conversation application)))
-         (config (settings))
+         (*settings* (settings))
          (intent (if supplied-p (set-conversation-settings id key value) (conversation-settings id)))
-         (line (intent-line intent config)))
+         (line (intent-line intent *settings*)))
     (when (member key '(:status :reload))
       (setf line (format nil "~A. Defaults: profile=~(~A~) mode=~(~A~) output=~(~A~), Markdown budget=~D bytes. Profiles: ~(~{~A~^, ~}~)."
-                         line (slurm-wrapper:settings-profile config) (slurm-wrapper:settings-mode config)
-                         (slurm-wrapper:settings-output config) (slurm-wrapper:settings-max-bytes config)
-                         (slurm-wrapper:settings-profile-names config))))
+                         line (slurm-wrapper:settings-profile *settings*) (slurm-wrapper:settings-mode *settings*)
+                         (slurm-wrapper:settings-output *settings*) (slurm-wrapper:settings-max-bytes *settings*)
+                         (slurm-wrapper:settings-profile-names *settings*))))
     (autolith::application-present-document application (autolith::document-line line))
     (values :continue (if (member key '(:mode :profile)) (getf intent key) intent))))
 
 (defparameter *commands*
   '((slurm-mode :mode "Show or set intended work (:read, :write, :admin, :reset)" "[MODE]")
     (slurm-profile :profile "Show or select a configured profile, or :reset" "[PROFILE]")
-    (slurm-status :status "Show Slurm intent and configured defaults")
+    (slurm-status :status "Show Slurm authentication, intent and configured defaults")
     (slurm-reload :reload "Reload slurm.sexp and show Slurm status")))
 
 (defun install-commands ()
