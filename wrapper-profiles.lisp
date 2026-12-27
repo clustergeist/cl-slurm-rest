@@ -89,6 +89,7 @@ TRANSPORT, if supplied, must be a trusted transport or a test fixture."
           (unless (and (stringp value) (plusp (length value))) (invalid (format nil "Invalid ~S." key))))))))
 
 (defun parse-settings (options)
+  (unless options (invalid "Expected a nonempty settings property list."))
   (check-settings-keys options '(:auth :mode :profile :profiles :output :max-bytes))
   (let* ((auth (getf options :auth '(:mode :native)))
          (auth-mode (cond ((equal auth '(:mode :native)) :native)

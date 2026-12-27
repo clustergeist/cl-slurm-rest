@@ -7,7 +7,7 @@
     (load-settings file)))
 
 (defun check-invalid-settings ()
-  (dolist (text '("" "() ()" "(:mode #.:admin)" "#1=(:mode #1#)" "(:mode . :read)"
+  (dolist (text '("" "()" "nil" "() ()" "(:mode #.:admin)" "#1=(:mode #1#)" "(:mode . :read)"
                   "(:mode :invalid)" "(:mode :read :mode :write)" "(:extra 1)"
                   "(:auth nil)" "(:auth ())" "(:auth :native)" "(:auth (:mode))"
                   "(:auth (:mode nil))" "(:auth (:mode :none))" "(:auth (:mode \"native\"))"

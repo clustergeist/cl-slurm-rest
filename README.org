@@ -234,7 +234,7 @@ Restart Autolith and enter ~(slurm-status)~ to inspect the available profiles wi
 
 If your site uses an mTLS gateway and you don't have a client certificate yet, start with “Enroll a new gateway client” below.
 
-For the ~environment~ profile, set the variables in “Optional environment profile” before starting Autolith. For named connections, create ~slurm.sexp~ beside your global ~init.lisp~. Replace the example URLs and file paths with your own.
+For the ~environment~ profile, set the variables in “Optional environment profile” before starting Autolith. For named connections, create ~slurm.sexp~ beside your global ~init.lisp~. The file must contain a nonempty property list. Replace the example URLs and file paths with your own.
 
 Choose authentication for all conversations with top-level ~:auth~. If you omit it or the file, you get ~:native~. In native mode, select the connection method inside each profile with ~:auth~. Use top-level ~:mode~ for work intent, independently of authentication. For example:
 
@@ -265,7 +265,7 @@ Broker authentication is not implemented. You can inspect status and operation h
 (:auth (:mode :broker) :profile :east :profiles ((:east) (:west)))
 #+end_src
 
-In Lisp, inspect the mode with ~slurm-wrapper:settings-auth-mode~ on the result of ~slurm-wrapper:load-settings~. In broker mode, attempts to open a session through ~profile-session~ or ~invoke-profile~ signal ~slurm-wrapper:broker-auth-unimplemented~ before reading native credentials or sending a request. This setting applies to configured profiles, not to explicit sessions you create with ~make-session~ and pass to ~invoke~.
+In Lisp, inspect the mode with ~slurm-wrapper:settings-auth-mode~ on the result of ~slurm-wrapper:load-settings~. In broker mode, ~profile-session~ signals ~slurm-wrapper:broker-auth-unimplemented~. ~invoke-profile~ validates the profile and arguments first; a valid broker call then signals that condition before reading native credentials or sending a request. This setting applies to configured profiles, not to sessions you create explicitly with ~make-session~ or ~environment-session~ and pass to ~invoke~.
 
 ** Enroll a new gateway client
 
