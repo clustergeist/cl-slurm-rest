@@ -108,6 +108,51 @@
                     (broker-auth-unimplemented () t))))
         (assert (zerop calls))))))
 
+(defun check-broker-native-boundary ()
+  ;; Instrument these functions only in this serial test and always restore them.
+  (let* ((symbols '(profile-base-url-p profile-options environment-session
+                    environment-token-provider make-session slurm:make-client
+                    slurm:make-tls-transport slurm::tls-file))
+         (originals (mapcar #'symbol-function symbols))
+         (calls nil))
+    (unwind-protect
+         (progn
+           (loop for symbol in symbols for original in originals do
+             (setf (symbol-function symbol)
+                   (let ((name symbol) (function original))
+                     (lambda (&rest arguments)
+                       (push name calls)
+                       (apply function arguments)))))
+           (dolist (text '("(:auth (:mode :broker))"
+                           "(:auth (:mode :broker) :profile :east :profiles ((:east)))"))
+             (setf calls nil)
+             (let ((settings (fixture-settings text)))
+               (assert (null calls))
+               (dolist (name (settings-profile-names settings))
+                 (assert (handler-case (progn (profile-session settings name) nil)
+                           (broker-auth-unimplemented () t)))
+                 (assert (null calls))
+                 (assert (handler-case
+                             (progn (invoke-profile settings name (find-operation :system :ping) nil) nil)
+                           (broker-auth-unimplemented () t)))
+                 ;; Argument validation legitimately looks up the profile before the guard.
+                 (assert (every (lambda (call) (eq call 'profile-options)) calls))
+                 (setf calls nil))))
+           ;; Positive controls show each probe is reached in native mode.
+           (uiop:with-temporary-file (:stream out :pathname path)
+             (write-string "fixture" out)
+             :close-stream
+             (fixture-settings
+              (format nil "(:profile :a :profiles ((:a :base-url \"https://a\" :auth :direct-jwt :ca-file ~S)))"
+                      (namestring path))))
+           (profile-session (load-settings nil) :environment
+                            :getenv (lambda (name)
+                                      (cond ((string= name "SLURM_AUTH") "none")
+                                            ((string= name "SLURM_BASE_URL") "http://localhost"))))
+           (dolist (symbol symbols) (assert (member symbol calls))))
+      (loop for symbol in symbols for original in originals do
+        (setf (symbol-function symbol) original)))))
+
 (defun run-profile-tests ()
   (let ((settings (load-settings nil)))
     (assert (eq :native (settings-auth-mode settings)))
@@ -126,5 +171,6 @@
   (check-named-settings)
   (check-native-tls-settings)
   (check-broker-settings)
+  (check-broker-native-boundary)
   (format t "Slurm wrapper profile tests passed.~%")
   t)
