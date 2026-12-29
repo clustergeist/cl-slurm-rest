@@ -108,7 +108,7 @@ Named operations return a complete S-expression snapshot by default. Use ~:outpu
 
 * Autolith Lode
 
-Use Autolith 0.79.0 or later. Install [[https://github.com/lambda-symbolics/autolith][Autolith]] and make this project's Lisp dependencies available to ASDF in the Autolith process. The required systems are listed in [[file:slurm.asd][slurm.asd]] and [[file:cl-slurm-rest.asd][cl-slurm-rest.asd]]; see the [[https://asdf.common-lisp.dev/asdf/Configuring-ASDF-to-find-your-systems.html][ASDF source-registry guide]] for configuring their locations. Ask your cluster operator for the endpoint and authentication details before making live requests.
+Install [[https://github.com/lambda-symbolics/autolith][Autolith]] and make this project's Lisp dependencies available to ASDF in the Autolith process. The required systems are listed in [[file:slurm.asd][slurm.asd]] and [[file:cl-slurm-rest.asd][cl-slurm-rest.asd]]; see the [[https://asdf.common-lisp.dev/asdf/Configuring-ASDF-to-find-your-systems.html][ASDF source-registry guide]] for configuring their locations. Ask your cluster operator for the endpoint and authentication details before making live requests.
 
 Clone the repository if you have not already, and find the absolute checkout path:
 
