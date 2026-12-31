@@ -3,17 +3,9 @@
 (define-condition slurm-error (error)
   ((operation :initarg :operation :reader error-operation)))
 
-(defgeneric broker-locked-p (cause)
-  (:documentation "Whether CAUSE identifies a locked broker profile."))
-
-(defmethod broker-locked-p ((cause t)) nil)
-
 (define-condition transport-error (slurm-error)
   ((cause :initarg :cause :reader error-cause))
-  (:report (lambda (c s)
-             (if (broker-locked-p (error-cause c))
-                 (format s "Broker profile locked for ~S; completion uncertain." (error-operation c))
-                 (format s "Transport failed for ~S." (error-operation c))))))
+  (:report (lambda (c s) (format s "Transport failed for ~S." (error-operation c)))))
 
 (define-condition tls-error (transport-error) ()
   (:report (lambda (c s) (format s "TLS setup or verification failed for ~S." (error-operation c)))))

@@ -58,8 +58,7 @@ one-time snapshot of the parent's intent, respecting prior child overrides."
 
 (defun intent-line (intent config)
   (destructuring-bind (&key mode profile) intent
-    (format nil "Slurm: auth=~(~A~) profile=~(~A~)~:[ (unavailable, reselect)~;~] mode=~(~A~) (~A)"
-            (slurm-wrapper:settings-auth-mode config)
+    (format nil "Slurm: profile=~(~A~)~:[ (unavailable, reselect)~;~] mode=~(~A~) (~A)"
             profile (member profile (slurm-wrapper:settings-profile-names config)) mode
             (ecase mode (:read "inspection") (:write "routine changes") (:admin "administration")))))
 

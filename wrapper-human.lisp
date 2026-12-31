@@ -77,11 +77,8 @@
                          (report-fields first '(:error-number :error :description))
                          (when (> (length errors) 1) (1- (length errors)))))
           ((equal kind "output-error")
-           (format nil "~:[~;filtered response (partial); ~]rendering failed after execution (status ~A)"
-                   (member (report-field err :filtered) (list t :true slurm:json-true))
+           (format nil "rendering failed after execution (status ~A)"
                    (report-field err "execution-status")))
-          ((and (equal kind "transport-error") (equal (report-field err :code) "broker-locked"))
-           "broker profile locked, completion uncertain")
           ((equal kind "transport-error") "transport error, completion uncertain")
           (t (report-cell kind)))))
 
@@ -257,11 +254,8 @@
           (let* ((title (if (and (< (length operation) 80)
                                  (every (lambda (c) (find c "abcdefghijklmnopqrstuvwxyz0123456789.-_")) operation))
                             operation "result"))
-                 (header (format nil "### ~A · ~A~@[ · ~A~]~@[ · ~D warning~:P~]~@[ · FILTERED RESPONSE (PARTIAL)~]~%"
-                                 title (symbol-name status) (report-time observations) (when (plusp n) n)
-                                 (some (lambda (observation)
-                                         (member (report-field observation :filtered) (list t :true slurm:json-true)))
-                                       (coerce observations 'list))))
+                 (header (format nil "### ~A · ~A~@[ · ~A~]~@[ · ~D warning~:P~]~%"
+                                 title (symbol-name status) (report-time observations) (when (plusp n) n)))
                  (split (position-if-not (lambda (row) (member (third row) '(:failure :exception))) rows)))
             (fit-report header summary (append (subseq rows 0 split) warnings (when split (nthcdr split rows)))
                         budget (cond ((equal operation "jobs.summary") "categories")

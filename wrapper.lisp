@@ -8,13 +8,12 @@
            #:operation-summary #:operation-required #:operation-defaults
            #:operation-choices #:operation-external-arguments
            #:decode-arguments #:environment-session #:operation-json #:operation-help #:interface-error
-           #:settings #:load-settings #:settings-auth-mode #:settings-mode #:settings-profile #:settings-output
+           #:settings #:load-settings #:settings-mode #:settings-profile #:settings-output
            #:settings-max-bytes #:settings-profile-names #:profile-session #:profile-arguments
            #:invoke-profile
            #:outcome #:outcome-item #:outcome-value #:outcome-error
            #:json-value #:partial-result-p #:failed-result-p
            #:render-result #:sexp-field #:write-sexp #:output-error #:execution-status
-           #:filtered-response-error #:filtered-response-error-cause
            #:wrapper-error #:invalid-argument #:unsupported-operation #:invalid-data))
 (in-package #:slurm-wrapper)
 
@@ -30,14 +29,6 @@
   ((status :initarg :status :reader execution-status))
   (:report (lambda (c s)
              (format s "Rendering failed after execution (status ~A)." (execution-status c)))))
-(define-condition filtered-response-error (slurm:slurm-error)
-  ((cause :initarg :cause :reader filtered-response-error-cause))
-  (:report (lambda (condition stream)
-             (let ((cause (filtered-response-error-cause condition)))
-               (if (typep cause 'output-error)
-                   (format stream "Broker filtered the response (partial); ~A" cause)
-                   (format stream "Broker filtered the response (partial); ~A~@[ HTTP ~D~]"
-                           (type-of cause) (when (typep cause 'slurm:http-error) (slurm:error-status cause))))))))
 
 (defun invalid (message)
   (error 'invalid-argument :detail message))
@@ -161,16 +152,9 @@ Only constant non-NIL defaults are published, never evaluated session defaults."
            (if *collect-observations-p*
                (,run)
                (let ((*observations* nil) (*collect-observations-p* t))
-                  (handler-case
-                      (let ((value (,run)))
-                        (present-result ,operation value (coerce (reverse *observations*) 'vector)
-                                        ,output ,budget))
-                    (error (condition)
-                      (if (and (not (typep condition 'filtered-response-error))
-                               (some (lambda (observation) (eq (gethash "filtered" observation) slurm:json-true))
-                                     *observations*))
-                          (error 'filtered-response-error :operation ,operation :cause condition)
-                          (error condition))))))))
+                  (let ((value (,run)))
+                    (present-result ,operation value (coerce (reverse *observations*) 'vector)
+                                    ,output ,budget))))))
        (setf (gethash (operation-key ,domain ,name) *operations*)
              (%make-operation :domain ,domain :name ,name :class ,class
                               :summary ,summary :required ',required :external-arguments ',external
@@ -246,27 +230,14 @@ Only constant non-NIL defaults are published, never evaluated session defaults."
 (defun request (session operation &rest arguments)
   (unless (equal (session-api-version session) "v0.0.44")
     (unsupported "No wrapper adapter for this session version."))
-  (let ((filtered nil))
-    (handler-case
-        (multiple-value-bind (result status headers)
-            (handler-bind ((slurm:broker-filtered-response (lambda (condition)
-                                                             (setf filtered t)
-                                                             (muffle-warning condition))))
-              (apply operation (session-client session) arguments))
-          (when *collect-observations-p*
-            (let ((observation (object "timestamp" (unix-now) "status" status
-                                       "warnings" (json-value (when (typep result '(or slurm:model hash-table))
-                                                                (field result :warnings))))))
-              (when filtered (setf (gethash "filtered" observation) slurm:json-true))
-              (push observation *observations*)))
-          (values result status headers))
-      (error (condition)
-        (if filtered
-            (progn
-              (when *collect-observations-p*
-                (push (object "timestamp" (unix-now) "filtered" slurm:json-true) *observations*))
-              (error 'filtered-response-error :operation operation :cause condition))
-            (error condition))))))
+  (multiple-value-bind (result status headers)
+      (apply operation (session-client session) arguments)
+    (when *collect-observations-p*
+      (push (object "timestamp" (unix-now) "status" status
+                    "warnings" (json-value (when (typep result '(or slurm:model hash-table))
+                                             (field result :warnings))))
+            *observations*))
+    (values result status headers)))
 
 (defstruct outcome item value error)
 

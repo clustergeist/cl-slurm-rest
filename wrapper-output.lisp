@@ -24,14 +24,6 @@
 
 (defun error-fields (condition)
   ;; Never traverse arbitrary conditions, request arguments or HTTP bodies.
-  (when (typep condition 'filtered-response-error)
-    (let* ((cause (filtered-response-error-cause condition))
-           (fields (if (typep cause '(or output-error slurm:api-error slurm:http-error slurm:transport-error
-                                        slurm:response-error slurm:credential-error))
-                       (error-fields cause)
-                       (object "type" "error" "message" "Filtered response failed."))))
-      (setf (gethash "filtered" fields) slurm:json-true)
-      (return-from error-fields fields)))
   (let ((name (string-downcase (symbol-name (type-of condition))))
         (message (princ-to-string condition)))
     (typecase condition
@@ -41,10 +33,6 @@
                                "errors" (slurm:api-errors condition)
                                "warnings" (slurm:api-warnings condition)))
       (slurm:http-error (object "type" name "status" (slurm:error-status condition) "message" message))
-      (slurm:transport-error
-       (if (slurm::broker-locked-p (slurm:error-cause condition))
-           (object "type" name "message" message "code" "broker-locked")
-           (object "type" name "message" message)))
       (t (object "type" name "message" message)))))
 
 (defun output-value (value mode)

@@ -1,7 +1,6 @@
 (in-package #:slurm-wrapper)
 
 (defstruct (settings (:print-object print-settings))
-  (auth-mode :native :type (member :native :broker) :read-only t)
   (mode :read :read-only t)
   (profile :environment :read-only t)
   (output :human-readable :read-only t)
@@ -21,13 +20,6 @@
 (defun profile-session (settings name &key (getenv #'uiop:getenv) transport)
   "Construct the named session. Read JWTs only when making a request.
 TRANSPORT, if supplied, must be a trusted transport or a test fixture."
-  (when (eq :broker (settings-auth-mode settings))
-    (profile-options settings name)
-    (return-from profile-session
-      (slurm-workflows::%make-session
-       (slurm:make-client :base-url "https://broker.invalid"
-                          :transport (or transport (slurm:make-broker-transport (string-downcase (symbol-name name)))))
-       :broker)))
   (let ((options (profile-options settings name)))
     (flet ((connect (&rest arguments)
              (apply #'make-session :transport transport arguments)))
@@ -67,12 +59,9 @@ TRANSPORT, if supplied, must be a trusted transport or a test fixture."
                              (digit-char-p (char part 1)) (find #\. part)))))
     (error () nil)))
 
-(defun check-profile (entry auth-mode)
+(defun check-profile (entry)
   (unless (and (consp entry) (keywordp (first entry)) (not (member (first entry) '(:environment :reset))))
     (invalid "Expected a profile name other than :environment or :reset."))
-  (when (eq auth-mode :broker)
-    (when (rest entry) (invalid "Broker profiles accept only a name."))
-    (return-from check-profile))
   (let* ((options (rest entry))
          (auth (getf options :auth :gateway-mtls)))
     (check-settings-keys options
@@ -95,14 +84,9 @@ TRANSPORT, if supplied, must be a trusted transport or a test fixture."
 
 (defun parse-settings (options)
   (unless options (invalid "Expected a nonempty settings property list."))
-  (check-settings-keys options '(:auth :mode :profile :profiles :output :max-bytes))
-  (let* ((auth (getf options :auth '(:mode :native)))
-         (auth-mode (cond ((equal auth '(:mode :native)) :native)
-                          ((equal auth '(:mode :broker)) :broker)
-                          (t (invalid "Expected :auth (:mode :native) or :auth (:mode :broker)."))))
-         (named (get-properties options '(:profile :profiles)))
-         (settings (make-settings :auth-mode auth-mode
-                                  :mode (getf options :mode :read)
+  (check-settings-keys options '(:mode :profile :profiles :output :max-bytes))
+  (let* ((named (get-properties options '(:profile :profiles)))
+         (settings (make-settings :mode (getf options :mode :read)
                                   :profile (getf options :profile :environment)
                                   :output (getf options :output :human-readable)
                                   :max-bytes (getf options :max-bytes 4096)
@@ -113,13 +97,12 @@ TRANSPORT, if supplied, must be a trusted transport or a test fixture."
     (when named
       (unless (and (getf options :profile) (consp (getf options :profiles)))
         (invalid "Supply :profile and :profiles together."))
-      (dolist (entry (settings-profiles settings)) (check-profile entry auth-mode))
+      (mapc #'check-profile (settings-profiles settings))
       (let ((names (settings-profile-names settings)))
         (unless (member (settings-profile settings) names) (invalid "No matching :profile in :profiles."))
         (unless (= (length names) (length (remove-duplicates names))) (invalid "Duplicate name in :profiles."))
-        ;; Validate native connections locally, including TLS file readability.
-        (when (eq auth-mode :native)
-          (dolist (name names) (profile-session settings name)))))
+        ;; Validate every connection locally, including TLS file readability.
+        (dolist (name names) (profile-session settings name))))
     settings))
 
 (defun read-settings (stream)

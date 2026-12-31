@@ -7,29 +7,17 @@
   :components ((:file "package") (:file "models") (:file "curl-transport") (:file "client") (:file "api"))
   :in-order-to ((asdf:test-op (asdf:test-op "cl-slurm-rest/tests"))))
 
-(asdf:defsystem "cl-slurm-rest/broker"
-  :description "Clustergeist broker transport for Slurm"
-  :depends-on ("cl-slurm-rest" "clustergeist-broker/client")
-  :components ((:file "broker")))
-
 (asdf:defsystem "cl-slurm-rest/generator"
   :description "Regenerate the Lisp client API from openapi.json"
   :depends-on ("yason")
   :components ((:file "generate")))
 
 (asdf:defsystem "cl-slurm-rest/tests"
-  :depends-on ("cl-slurm-rest/broker" "cl-slurm-rest/generator" "usocket")
+  :depends-on ("cl-slurm-rest" "cl-slurm-rest/generator" "usocket")
   :components ((:file "tests"))
   :perform (asdf:test-op (op system)
              (declare (ignore op system))
              (uiop:symbol-call :cl-slurm-rest/tests :run-tests)))
-
-(asdf:defsystem "cl-slurm-rest/broker-tests"
-  :depends-on ("cl-slurm-rest/broker" "clustergeist-broker")
-  :components ((:file "broker-definition-tests"))
-  :perform (asdf:test-op (op system)
-             (declare (ignore op system))
-             (uiop:symbol-call :slurm-broker-definition-tests :run-tests)))
 
 (asdf:defsystem "cl-slurm-rest/workflows"
   :description "Authenticated Slurm REST sessions"
@@ -47,7 +35,7 @@
 
 (asdf:defsystem "cl-slurm-rest/wrapper"
   :description "Slurm domain operations for Common Lisp"
-  :depends-on ("cl-slurm-rest/workflows" "cl-slurm-rest/broker" "babel" "yason" "alexandria")
+  :depends-on ("cl-slurm-rest/workflows" "babel" "yason" "alexandria")
   :serial t
   :components ((:file "wrapper") (:file "wrapper-output")
                (:file "wrapper-jobs") (:file "wrapper-inventory")
