@@ -1,10 +1,5 @@
 (in-package #:slurm-wrapper)
 
-(define-condition output-error (wrapper-error)
-  ((status :initarg :status :reader execution-status))
-  (:report (lambda (c s)
-             (format s "Rendering failed after execution (status ~A)." (execution-status c)))))
-
 (defun sexp-object-p (x)
   (and (consp x) (eq :object (car x))))
 
@@ -31,7 +26,7 @@
   ;; Never traverse arbitrary conditions, request arguments or HTTP bodies.
   (when (typep condition 'filtered-response-error)
     (let* ((cause (filtered-response-error-cause condition))
-           (fields (if (typep cause '(or slurm:api-error slurm:http-error slurm:transport-error
+           (fields (if (typep cause '(or output-error slurm:api-error slurm:http-error slurm:transport-error
                                         slurm:response-error slurm:credential-error))
                        (error-fields cause)
                        (object "type" "error" "message" "Filtered response failed."))))
@@ -40,6 +35,8 @@
   (let ((name (string-downcase (symbol-name (type-of condition))))
         (message (princ-to-string condition)))
     (typecase condition
+      (output-error (object "type" "output-error" "message" message
+                            "execution-status" (string-downcase (symbol-name (execution-status condition)))))
       (slurm:api-error (object "type" "slurm-api" "message" message
                                "errors" (slurm:api-errors condition)
                                "warnings" (slurm:api-warnings condition)))

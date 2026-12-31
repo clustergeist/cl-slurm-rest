@@ -76,6 +76,10 @@
           (first (format nil "Slurm: ~A~@[ (+~D errors)~]"
                          (report-fields first '(:error-number :error :description))
                          (when (> (length errors) 1) (1- (length errors)))))
+          ((equal kind "output-error")
+           (format nil "~:[~;filtered response (partial); ~]rendering failed after execution (status ~A)"
+                   (member (report-field err :filtered) (list t :true slurm:json-true))
+                   (report-field err "execution-status")))
           ((and (equal kind "transport-error") (equal (report-field err :code) "broker-locked"))
            "broker profile locked, completion uncertain")
           ((equal kind "transport-error") "transport error, completion uncertain")

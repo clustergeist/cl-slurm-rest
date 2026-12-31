@@ -26,12 +26,18 @@
 (define-condition unsupported-operation (wrapper-error) ())
 (define-condition invalid-data (wrapper-error) ())
 
+(define-condition output-error (wrapper-error)
+  ((status :initarg :status :reader execution-status))
+  (:report (lambda (c s)
+             (format s "Rendering failed after execution (status ~A)." (execution-status c)))))
 (define-condition filtered-response-error (slurm:slurm-error)
   ((cause :initarg :cause :reader filtered-response-error-cause))
   (:report (lambda (condition stream)
              (let ((cause (filtered-response-error-cause condition)))
-               (format stream "Broker filtered the response (partial); ~A~@[ HTTP ~D~]"
-                       (type-of cause) (when (typep cause 'slurm:http-error) (slurm:error-status cause)))))))
+               (if (typep cause 'output-error)
+                   (format stream "Broker filtered the response (partial); ~A" cause)
+                   (format stream "Broker filtered the response (partial); ~A~@[ HTTP ~D~]"
+                           (type-of cause) (when (typep cause 'slurm:http-error) (slurm:error-status cause))))))))
 
 (defun invalid (message)
   (error 'invalid-argument :detail message))
