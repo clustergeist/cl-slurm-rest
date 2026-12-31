@@ -93,7 +93,7 @@ one-time snapshot of the parent's intent, respecting prior child overrides."
 (defparameter *commands*
   '((slurm-mode :mode "Show or set intended work (:read, :write, :admin, :reset)" "[MODE]")
     (slurm-profile :profile "Show or select a configured profile, or :reset" "[PROFILE]")
-    (slurm-status :status "Show Slurm authentication, intent and configured defaults")
+    (slurm-status :status "Show Slurm intent and configured defaults")
     (slurm-reload :reload "Reload slurm.sexp and show Slurm status")))
 
 (defun install-commands ()
