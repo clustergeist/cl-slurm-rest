@@ -10,23 +10,26 @@ The client targets Slurm REST API ~v0.0.44~, the version used by the [[https://g
 
 * Install the library
 
-Install Git, SBCL and [[https://github.com/fukamachi/qlot][Qlot]]. For mTLS gateway requests, also install curl with PEM client-certificate support. From a shell:
+Install Git, SBCL and [[https://github.com/fukamachi/qlot][Qlot]]. For mTLS gateway requests, also install curl with PEM client-certificate support. Clone both repositories into the same directory, then install the Qlot dependencies:
 
 #+begin_src sh
 git clone https://github.com/v7x/cl-slurm-rest.git
+git clone https://github.com/clustergeist/clustergeist-broker.git
 cd cl-slurm-rest
 qlot install
 qlot exec sbcl
 #+end_src
 
-In the REPL, load the wrapper and list its read operations. The result is a list of operation descriptors; no Slurm connection is required.
+In the REPL, register the broker client system from the sibling checkout, load the wrapper and list its read operations. The result is a list of operation descriptors; no Slurm connection is required.
 
 #+begin_src lisp
+(require :asdf)
+(asdf:load-asd (truename "../clustergeist-broker/clustergeist-broker.asd"))
 (ql:quickload "cl-slurm-rest/wrapper")
 (slurm-wrapper:operations :class :read)
 #+end_src
 
-If the dependencies are already available to ASDF, you can instead load the client from the checkout with ~(asdf:load-asd #P"/path/to/cl-slurm-rest/cl-slurm-rest.asd")~ and ~(asdf:load-system "cl-slurm-rest")~. Replace the path with your checkout.
+If dependencies are already available to ASDF, register both checkout directories in the [[https://asdf.common-lisp.dev/asdf/Configuring-ASDF-to-find-your-systems.html][ASDF source registry]], then load ~cl-slurm-rest/wrapper~ with ~asdf:load-system~. The base ~cl-slurm-rest~ system alone does not require the broker client.
 
 * Use the library
 
@@ -108,7 +111,7 @@ Named operations return a complete S-expression snapshot by default. Use ~:outpu
 
 * Autolith Lode
 
-Install [[https://github.com/lambda-symbolics/autolith][Autolith]] and make this project's Lisp dependencies available to ASDF in the Autolith process. The required systems are listed in [[file:slurm.asd][slurm.asd]] and [[file:cl-slurm-rest.asd][cl-slurm-rest.asd]]; see the [[https://asdf.common-lisp.dev/asdf/Configuring-ASDF-to-find-your-systems.html][ASDF source-registry guide]] for configuring their locations. Ask your cluster operator for the endpoint and authentication details before making live requests.
+Install [[https://github.com/lambda-symbolics/autolith][Autolith]] and make this project's Lisp dependencies available to ASDF in the Autolith process. Clone both ~cl-slurm-rest~ and [[https://github.com/clustergeist/clustergeist-broker][clustergeist-broker]], and register the broker checkout in the [[https://asdf.common-lisp.dev/asdf/Configuring-ASDF-to-find-your-systems.html][ASDF source registry]]. The required systems are listed in [[file:slurm.asd][slurm.asd]] and [[file:cl-slurm-rest.asd][cl-slurm-rest.asd]]. Ask your cluster operator for the endpoint and authentication details before making live requests.
 
 Clone the repository if you have not already, and find the absolute checkout path:
 
@@ -126,7 +129,7 @@ Add the following to your global Autolith ~init.lisp~, replacing the path with t
               :source '(:file "/path/to/cl-slurm-rest/"))
 #+end_src
 
-Restart Autolith, then enter ~(lode.install :system "slurm")~. Enter ~(slurm-status)~ to check the authentication mode, profile and intent without contacting Slurm. Once a native profile is configured, ask Autolith to ping the Slurm controller or list jobs. The agent can inspect operation arguments with ~slurm.<domain>~ and ~help=true~; execution also requires a profile name.
+Restart Autolith, then enter ~(lode.install :system "slurm")~. Enter ~(slurm-status)~ to check the authentication mode, profile and intent without contacting Slurm. Once a profile is configured, ask Autolith to ping the Slurm controller or list jobs. The agent can inspect operation arguments with ~slurm.<domain>~ and ~help=true~; execution also requires a profile name.
 
 ** Configure profiles
 
@@ -142,13 +145,52 @@ Choose authentication for all profiles with top-level ~:auth~. If you omit it or
 Omit both ~:profile~ and ~:profiles~ to use the native environment profile.
 For requests, set ~SLURM_BASE_URL~ to the REST base URL (optionally including a gateway prefix, but no route or version). Set ~SLURM_AUTH~ to ~gateway-mtls~ (default), ~direct-jwt~, or ~none~. For mTLS set ~SLURM_CERT_FILE~ and ~SLURM_KEY_FILE~. For direct JWT supply ~SLURM_JWT~ in the environment. ~SLURM_JWT_SCHEME~ is ~slurm~ (default) or ~bearer~. ~SLURM_USER~ is optional for the ~slurm~ scheme. For either HTTPS profile, use ~SLURM_CA_FILE~ to override the default trust store. The library also accepts a JWT provider function and explicit trusted loopback HTTP for direct JWT.
 
-Broker authentication is not implemented. Select ~(:auth (:mode :broker))~ alone or supply names without native connection options:
+For broker authentication, ask the operator to enroll and unlock profiles in [[https://github.com/clustergeist/clustergeist-broker][clustergeist-broker]]. Configure their names without native connection options:
 
 #+begin_src lisp
-(:auth (:mode :broker) :profile :east :profiles ((:east) (:west)))
+(:auth (:mode :broker) :mode :read :profile :east
+ :profiles ((:east) (:west)))
 #+end_src
 
-After editing the file, enter ~(slurm-reload)~ and check the auth mode and profile with ~(slurm-status)~. On validation failure, the previous settings still apply. In broker mode you can inspect status and help offline. ~profile-session~ signals ~slurm-wrapper:broker-auth-unimplemented~. ~invoke-profile~ validates the profile and arguments first; a valid broker call then signals that condition before reading native credentials or sending a request. This setting applies to configured profiles, not to sessions you create explicitly with ~make-session~ or ~environment-session~ and pass to ~invoke~.
+Keyword names map to lowercase broker names, so ~:east~ selects ~east~. With both ~:profile~ and ~:profiles~ omitted, the default ~:environment~ selects broker profile ~environment~, not native environment credentials. The default socket is ~/run/clustergeist-broker/broker.sock~; the socket and its directory must be trusted. The operator controls the HTTPS origin, account, credential and server trust in the broker profile. Every process with the authorized UID and socket access can use every unlocked profile. Use upstream permissions appropriate for the intended access.
+
+The operator can adapt this version 3 definition for Slurm's username and token headers, supplying the account and token during enrollment:
+
+#+begin_src json
+{
+  "version": 3,
+  "label": "Slurm",
+  "credential": {"kind": "static", "expiry": "none"},
+  "inject": [
+    {"header": "X-SLURM-USER-NAME", "value": "{account}"},
+    {"header": "X-SLURM-USER-TOKEN", "value": "{secret}"}
+  ]
+}
+#+end_src
+
+For a bearer-token deployment, use an ~Authorization~ rule with ~Bearer {secret}~ instead. Review the [[https://github.com/clustergeist/clustergeist-broker/blob/main/DEFINITIONS.md][definition reference]] and response policy before enrollment. Do not inject ~Accept~ or ~Content-Type~, which Slurm requests may already supply. Custom request headers must meet the [[https://github.com/clustergeist/clustergeist-broker/blob/main/PROTOCOL.md][broker protocol]] restrictions and must not conflict with profile-injected headers.
+
+The broker forwards the request target as supplied. Name-only profiles cannot specify a gateway path prefix: use an origin serving the API at the expected root or arrange the prefix at the gateway. Responses are buffered, including stream-mode responses. Slurm per-request timeouts do not configure broker timeouts; the broker uses a 5-second connect and 30-second total upstream deadline and enforces protocol size limits. A transport failure or ~filter_failed~ can occur after a write reached Slurm. Check upstream state before retrying; do not automatically retry ~filter_failed~.
+
+The broker can alter response bodies or headers according to its policy. A filtered response is partial, and typed decoding can fail if a filtered value no longer matches the model. Do not write a filtered document back wholesale. The wrapper reports filtered responses in its observations and rendered output. When a filtered response leads to an error, ~slurm-wrapper:filtered-response-error~ retains the original condition in ~slurm-wrapper:filtered-response-error-cause~.
+
+After editing the file, enter ~(slurm-reload)~ and check the auth mode and profile with ~(slurm-status)~. On validation failure, the previous settings still apply. This setting applies to configured profiles, not to sessions you create explicitly with ~make-session~ or ~environment-session~ and pass to ~invoke~.
+
+For direct generated-client calls, construct a client with a broker transport and handle ~slurm:broker-filtered-response~ before decoding. Replace ~east~ with the enrolled profile name. The synthetic base URL supplies only the request target; its authority is not sent to the broker.
+
+#+begin_src lisp
+(defparameter *broker-client*
+  (slurm:make-client :base-url "http://broker.invalid"
+                     :transport (slurm:make-broker-transport "east")))
+
+(handler-bind ((slurm:broker-filtered-response
+                 (lambda (condition)
+                    (format *error-output* "Partial response: ~A~%" condition)
+                    (muffle-warning condition)))
+  (slurm:slurm-v0044-get-ping *broker-client* :response-mode :raw))
+#+end_src
+
+For direct transport construction, ~:socket-path~ overrides the default socket and ~:verify-peer~ accepts the broker client's optional peer verifier. Both the socket directory and any supplied verifier must be trusted.
 
 * v0.0.44 limits
 

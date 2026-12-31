@@ -251,8 +251,11 @@
           (let* ((title (if (and (< (length operation) 80)
                                  (every (lambda (c) (find c "abcdefghijklmnopqrstuvwxyz0123456789.-_")) operation))
                             operation "result"))
-                 (header (format nil "### ~A · ~A~@[ · ~A~]~@[ · ~D warning~:P~]~%"
-                                 title (symbol-name status) (report-time observations) (when (plusp n) n)))
+                 (header (format nil "### ~A · ~A~@[ · ~A~]~@[ · ~D warning~:P~]~@[ · FILTERED RESPONSE (PARTIAL)~]~%"
+                                 title (symbol-name status) (report-time observations) (when (plusp n) n)
+                                 (some (lambda (observation)
+                                         (member (report-field observation :filtered) (list t :true slurm:json-true)))
+                                       (coerce observations 'list))))
                  (split (position-if-not (lambda (row) (member (third row) '(:failure :exception))) rows)))
             (fit-report header summary (append (subseq rows 0 split) warnings (when split (nthcdr split rows)))
                         budget (cond ((equal operation "jobs.summary") "categories")

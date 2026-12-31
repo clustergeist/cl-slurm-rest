@@ -93,65 +93,43 @@
       (assert (handler-case (progn (fixture-settings text) nil) (invalid-argument () t))))))
 
 (defun check-broker-settings ()
-  (dolist (text '("(:auth (:mode :broker))"
-                  "(:auth (:mode :broker) :profile :east :profiles ((:east) (:west)))"))
-    (let ((settings (fixture-settings text)) (calls 0))
-      (assert (eq :broker (settings-auth-mode settings)))
-      (flet ((unexpected (&rest args) (declare (ignore args)) (incf calls)))
-        (dolist (name (settings-profile-names settings))
-          (assert (handler-case
-                      (progn (profile-session settings name :getenv #'unexpected :transport #'unexpected) nil)
-                    (broker-auth-unimplemented () t)))
-          (assert (handler-case
-                      (progn (invoke-profile settings name (find-operation :system :ping) nil
-                                             :transport #'unexpected) nil)
-                    (broker-auth-unimplemented () t))))
-        (assert (zerop calls))))))
-
-(defun check-broker-native-boundary ()
-  ;; Instrument these functions only in this serial test and always restore them.
-  (let* ((symbols '(profile-base-url-p profile-options environment-session
-                    environment-token-provider make-session slurm:make-client
-                    slurm:make-tls-transport slurm::tls-file))
-         (originals (mapcar #'symbol-function symbols))
-         (calls nil))
+  ;; Intercept only the adapter constructor, leaving the Slurm operation path intact.
+  (let* ((symbol 'slurm:make-broker-transport)
+         (original (symbol-function symbol))
+         (profiles nil)
+         (requests nil))
     (unwind-protect
          (progn
-           (loop for symbol in symbols for original in originals do
-             (setf (symbol-function symbol)
-                   (let ((name symbol) (function original))
-                     (lambda (&rest arguments)
-                       (push name calls)
-                       (apply function arguments)))))
-           (dolist (text '("(:auth (:mode :broker))"
-                           "(:auth (:mode :broker) :profile :east :profiles ((:east)))"))
-             (setf calls nil)
-             (let ((settings (fixture-settings text)))
-               (assert (null calls))
-               (dolist (name (settings-profile-names settings))
-                 (assert (handler-case (progn (profile-session settings name) nil)
-                           (broker-auth-unimplemented () t)))
-                 (assert (null calls))
-                 (assert (handler-case
-                             (progn (invoke-profile settings name (find-operation :system :ping) nil) nil)
-                           (broker-auth-unimplemented () t)))
-                 ;; Argument validation legitimately looks up the profile before the guard.
-                 (assert (every (lambda (call) (eq call 'profile-options)) calls))
-                 (setf calls nil))))
-           ;; Positive controls show each probe is reached in native mode.
-           (uiop:with-temporary-file (:stream out :pathname path)
-             (write-string "fixture" out)
-             :close-stream
-             (fixture-settings
-              (format nil "(:profile :a :profiles ((:a :base-url \"https://a\" :auth :direct-jwt :ca-file ~S)))"
-                      (namestring path))))
-           (profile-session (load-settings nil) :environment
-                            :getenv (lambda (name)
-                                      (cond ((string= name "SLURM_AUTH") "none")
-                                            ((string= name "SLURM_BASE_URL") "http://localhost"))))
-           (dolist (symbol symbols) (assert (member symbol calls))))
-      (loop for symbol in symbols for original in originals do
-        (setf (symbol-function symbol) original)))))
+           (setf (symbol-function symbol)
+                 (lambda (profile &rest options)
+                   (declare (ignore options))
+                   (push profile profiles)
+                   (lambda (method url headers body connect read mode)
+                     (declare (ignore connect read mode))
+                     (push (list method url headers body) requests)
+                     (values "{\"pings\":[],\"errors\":[],\"warnings\":[]}" 200 nil))))
+           (dolist (pair '(("(:auth (:mode :broker))" :environment "environment")
+                           ("(:auth (:mode :broker) :profile :east :profiles ((:east) (:west)))" :east "east")
+                           ("(:auth (:mode :broker) :profile :east :profiles ((:east) (:west)))" :west "west")))
+             (destructuring-bind (text name expected) pair
+               (let* ((settings (fixture-settings text))
+                      (session (profile-session settings name :getenv (lambda (&rest args)
+                                                                        (declare (ignore args))
+                                                                        (error "Unexpected environment access.")))))
+                 (assert (equal expected (first profiles)))
+                 (assert (eq :broker (session-auth session)))
+                 (slurm:slurm-v0044-get-ping (slurm-workflows:session-client session) :response-mode :raw)
+                 (destructuring-bind (method url headers body) (first requests)
+                   (assert (eq :get method))
+                   (assert (search "/slurm/v0.0.44/ping/" url))
+                   (assert (null body))
+                   (assert (notany (lambda (header) (member (car header)
+                                                             '("X-SLURM-USER-NAME" "X-SLURM-USER-TOKEN" "Authorization")
+                                                             :test #'string-equal)) headers))))))
+           (assert (handler-case
+                       (progn (profile-session (fixture-settings "(:auth (:mode :broker) :profile :east :profiles ((:east)))") :missing) nil)
+                     (invalid-argument () t))))
+      (setf (symbol-function symbol) original))))
 
 (defun run-profile-tests ()
   (let ((settings (load-settings nil)))
@@ -171,6 +149,5 @@
   (check-named-settings)
   (check-native-tls-settings)
   (check-broker-settings)
-  (check-broker-native-boundary)
   (format t "Slurm wrapper profile tests passed.~%")
   t)

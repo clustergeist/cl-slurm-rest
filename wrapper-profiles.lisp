@@ -22,7 +22,12 @@
   "Construct the named session. Read JWTs only when making a request.
 TRANSPORT, if supplied, must be a trusted transport or a test fixture."
   (when (eq :broker (settings-auth-mode settings))
-    (error 'broker-auth-unimplemented))
+    (profile-options settings name)
+    (return-from profile-session
+      (slurm-workflows::%make-session
+       (slurm:make-client :base-url "https://broker.invalid"
+                          :transport (or transport (slurm:make-broker-transport (string-downcase (symbol-name name)))))
+       :broker)))
   (let ((options (profile-options settings name)))
     (flet ((connect (&rest arguments)
              (apply #'make-session :transport transport arguments)))
