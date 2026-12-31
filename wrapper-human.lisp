@@ -76,6 +76,8 @@
           (first (format nil "Slurm: ~A~@[ (+~D errors)~]"
                          (report-fields first '(:error-number :error :description))
                          (when (> (length errors) 1) (1- (length errors)))))
+          ((and (equal kind "transport-error") (equal (report-field err :code) "broker-locked"))
+           "broker profile locked, completion uncertain")
           ((equal kind "transport-error") "transport error, completion uncertain")
           (t (report-cell kind)))))
 

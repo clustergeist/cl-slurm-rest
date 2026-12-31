@@ -5,6 +5,9 @@
              (declare (ignore condition))
              (write-string "The broker filtered this response; the result is partial." stream))))
 
+(defmethod broker-locked-p ((cause clustergeist-broker:broker-error))
+  (equal (clustergeist-broker:broker-error-code cause) "locked"))
+
 (defun make-broker-transport (profile &key (socket-path "/run/clustergeist-broker/broker.sock")
                                            verify-peer (send #'clustergeist-broker:request))
   "Return a buffered broker transport for PROFILE. SEND and VERIFY-PEER must be trusted."

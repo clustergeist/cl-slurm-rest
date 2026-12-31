@@ -327,6 +327,21 @@
             (assert (equalp body (slurm:error-body condition)))))
         (assert noticed)))))
 
+(defun check-broker-locked-report ()
+  (dolist (code '("locked" "secret-unknown-cause"))
+    (let* ((transport (slurm:make-broker-transport
+                       "lab" :send (lambda (&rest args)
+                                     (declare (ignore args))
+                                     (error 'clustergeist-broker:broker-error :code code))))
+           (client (slurm:make-client :base-url "http://synthetic.invalid" :transport transport))
+           (condition (checked-condition slurm:transport-error
+                        (slurm:slurm-v0044-get-ping client)))
+           (report (princ-to-string condition)))
+      (assert (not (search "secret-unknown-cause" report)))
+      (when (equal code "locked")
+        (assert (search "broker profile locked" report :test #'char-equal))
+        (assert (search "completion uncertain" report :test #'char-equal))))))
+
 (defun run-tests ()
   (check-generated-source)
   (check-spec-coverage)
@@ -336,5 +351,6 @@
   (check-broker-operation-errors)
   (check-broker-invalid-utf8)
   (check-broker-invalid-http-body)
+  (check-broker-locked-report)
   #+sb-thread (check-loopback)
   (format t "Slurm client tests passed.~%"))

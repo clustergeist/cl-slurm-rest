@@ -44,6 +44,10 @@
                                "errors" (slurm:api-errors condition)
                                "warnings" (slurm:api-warnings condition)))
       (slurm:http-error (object "type" name "status" (slurm:error-status condition) "message" message))
+      (slurm:transport-error
+       (if (slurm::broker-locked-p (slurm:error-cause condition))
+           (object "type" name "message" message "code" "broker-locked")
+           (object "type" name "message" message)))
       (t (object "type" name "message" message)))))
 
 (defun output-value (value mode)
