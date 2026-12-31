@@ -21,7 +21,12 @@
                    :body (when content (babel:string-to-octets content :encoding :utf-8))
                    :verify-peer verify-peer)
         (when filtered-p (warn 'broker-filtered-response))
-        (values (if (and (eq mode :stream) (<= 200 status 299))
-                    (flexi-streams:make-in-memory-input-stream bytes)
-                    (babel:octets-to-string bytes :encoding :utf-8))
+        (values (cond ((and (eq mode :stream) (<= 200 status 299))
+                       (flexi-streams:make-in-memory-input-stream bytes))
+                      ((<= 200 status 299)
+                       (babel:octets-to-string bytes :encoding :utf-8))
+                      (t
+                       ;; Preserve an HTTP error and its original body even when it is not UTF-8.
+                       (handler-case (babel:octets-to-string bytes :encoding :utf-8)
+                         (babel-encodings:character-decoding-error () bytes))))
                 status response-headers)))))

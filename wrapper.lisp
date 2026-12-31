@@ -29,7 +29,9 @@
 (define-condition filtered-response-error (slurm:slurm-error)
   ((cause :initarg :cause :reader filtered-response-error-cause))
   (:report (lambda (condition stream)
-             (format stream "Broker filtered the response (partial); ~A" (type-of (filtered-response-error-cause condition))))))
+             (let ((cause (filtered-response-error-cause condition)))
+               (format stream "Broker filtered the response (partial); ~A~@[ HTTP ~D~]"
+                       (type-of cause) (when (typep cause 'slurm:http-error) (slurm:error-status cause)))))))
 
 (defun invalid (message)
   (error 'invalid-argument :detail message))

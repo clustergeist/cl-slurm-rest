@@ -165,8 +165,9 @@
               (assert (search "HTTP 403" human))))
           (assert (handler-case (progn (system-reconfigure session) nil)
                     (filtered-response-error (c)
-                      (typep (filtered-response-error-cause c)
-                             (if (eq kind :http) 'slurm:http-error 'slurm:response-error)))))
+                      (and (typep (filtered-response-error-cause c)
+                                  (if (eq kind :http) 'slurm:http-error 'slurm:response-error))
+                           (or (not (eq kind :http)) (search "HTTP 403" (princ-to-string c)))))))
           (assert (handler-case
                       (progn (request session 'slurm:slurm-v0044-get-ping) nil)
                     (filtered-response-error (c)

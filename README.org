@@ -190,7 +190,7 @@ For direct generated-client calls, construct a client with a broker transport an
   (slurm:slurm-v0044-get-ping *broker-client* :response-mode :raw))
 #+end_src
 
-For direct transport construction, ~:socket-path~ overrides the default socket and ~:verify-peer~ accepts the broker client's optional peer verifier. Both the socket directory and any supplied verifier must be trusted.
+For direct transport construction, ~:socket-path~ overrides the default socket and ~:verify-peer~ accepts the broker client's optional peer verifier. Both the socket directory and any supplied verifier must be trusted. An HTTP error body that is not valid UTF-8 is available as octets through ~slurm:error-body~; its status and headers are preserved.
 
 * v0.0.44 limits
 

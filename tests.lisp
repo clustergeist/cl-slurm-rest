@@ -293,7 +293,8 @@
            (transport (slurm:make-broker-transport
                        "lab" :send (lambda (&rest args)
                                      (declare (ignore args))
-                                     (values 200 nil (vector 255) t))))
+                                      (values 200 nil (make-array 1 :element-type '(unsigned-byte 8)
+                                                                :initial-element 255) t))))
            (client (slurm:make-client :base-url "http://synthetic.invalid" :transport transport)))
       (handler-bind ((slurm:broker-filtered-response
                        (lambda (condition)
@@ -303,6 +304,29 @@
           (slurm:slurm-v0044-get-ping client :response-mode mode)))
       (assert noticed))))
 
+(defun check-broker-invalid-http-body ()
+  (dolist (status '(401 403 500))
+    (dolist (mode '(:raw :model :stream))
+      (let* ((body (make-array 2 :element-type '(unsigned-byte 8) :initial-contents '(255 254)))
+             (headers '(("X-Test" . "denied")))
+             (noticed nil)
+             (transport (slurm:make-broker-transport
+                         "lab" :send (lambda (&rest args)
+                                       (declare (ignore args))
+                                       (values status headers body t))))
+             (client (slurm:make-client :base-url "http://synthetic.invalid" :transport transport)))
+        (handler-bind ((slurm:broker-filtered-response
+                         (lambda (condition) (setf noticed t) (muffle-warning condition))))
+          (let ((condition (checked-condition slurm:http-error
+                             (slurm:slurm-v0044-get-ping client :response-mode mode))))
+            (assert (typep condition (case status (401 'slurm:authentication-error)
+                                                (403 'slurm:authorization-error)
+                                                (otherwise 'slurm:http-error))))
+            (assert (= status (slurm:error-status condition)))
+            (assert (equal headers (slurm:error-headers condition)))
+            (assert (equalp body (slurm:error-body condition)))))
+        (assert noticed)))))
+
 (defun run-tests ()
   (check-generated-source)
   (check-spec-coverage)
@@ -311,5 +335,6 @@
   (check-broker-transport)
   (check-broker-operation-errors)
   (check-broker-invalid-utf8)
+  (check-broker-invalid-http-body)
   #+sb-thread (check-loopback)
   (format t "Slurm client tests passed.~%"))
