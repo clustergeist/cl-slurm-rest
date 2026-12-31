@@ -24,6 +24,13 @@
              (declare (ignore op system))
              (uiop:symbol-call :cl-slurm-rest/tests :run-tests)))
 
+(asdf:defsystem "cl-slurm-rest/broker-tests"
+  :depends-on ("cl-slurm-rest/broker" "clustergeist-broker")
+  :components ((:file "broker-definition-tests"))
+  :perform (asdf:test-op (op system)
+             (declare (ignore op system))
+             (uiop:symbol-call :slurm-broker-definition-tests :run-tests)))
+
 (asdf:defsystem "cl-slurm-rest/workflows"
   :description "Authenticated Slurm REST sessions"
   :depends-on ("cl-slurm-rest" "quri")
